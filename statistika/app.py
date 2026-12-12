@@ -23,7 +23,7 @@ from statistika.product_filters import ProductFilterColumn, ProductFilters, prod
 from statistika.report import (
     ALL_WAREHOUSES, RESULT_COLUMNS, SUMMARY_COLUMNS, CountrySummary, ReportRow, SummaryTotals,
     display_number, display_quantity, display_total, export_xlsx, fill_markups, in_warehouse,
-    markup_groups, refresh_groups, summarize_countries, summarize_groups, warehouses,
+    markup_groups, refresh_groups, summarize_countries, summarize_country_totals, summarize_groups, warehouses,
 )
 from statistika.report_state import ReportState, load_report_state, save_report_state
 from statistika.statement import ImportedProducts, ReportPeriod, Sheet, StatementError, guess_plan, import_products, list_sheets, read_sheet
@@ -276,6 +276,10 @@ class MainWindow:
                 ("sold_volume", _VOLUME_TOTAL_HEADERS[0], 102), ("stock_volume", _VOLUME_TOTAL_HEADERS[1], 102),
             )
         tree = ttk.Treeview(tab, columns=[column for column, _, _ in columns], show="headings", selectmode="browse")
+        if key == "country":
+            total_font = font.nametofont("TkDefaultFont", root=self.root).copy()
+            total_font.configure(weight="bold")
+            tree.tag_configure("total", background="#e0eaf5", font=total_font)
         tree.grid(row=row, column=0, sticky="nsew")
         heading_font = font.nametofont("TkDefaultFont", root=self.root)
         for index, (column, label, width) in enumerate(columns):
@@ -331,10 +335,11 @@ class MainWindow:
             group_label = "Без группы"
         else:
             group_label = self.catalog.short_label(int(selected))
-        self.fill_country_summary(self.country_tree, (
-            (str(index), group_label, country)
-            for index, country in enumerate(summarize_countries(country_rows))
-        ))
+        self.fill_country_summary(
+            self.country_tree,
+            ((str(index), group_label, country) for index, country in enumerate(summarize_countries(country_rows))),
+            summarize_country_totals(country_rows),
+        )
 
     @staticmethod
     def fill_summary(tree: ttk.Treeview, rows: Iterable[tuple[str, str, SummaryTotals]]) -> None:
@@ -353,18 +358,26 @@ class MainWindow:
 
     @staticmethod
     def fill_country_summary(
-        tree: ttk.Treeview, rows: Iterable[tuple[str, str, CountrySummary]],
+        tree: ttk.Treeview,
+        rows: Iterable[tuple[str, str, CountrySummary]],
+        totals: Iterable[CountrySummary],
     ) -> None:
         tree.delete(*tree.get_children())
-        for item, group_label, country in rows:
+
+        def values(group_label: str, country: CountrySummary) -> tuple[object, ...]:
             percent = country.sales_share_percent
-            tree.insert("", "end", iid=item, values=(
+            return (
                 group_label, country.country or "Не указана", country.lines,
                 display_total(country.sold_quantity), display_total(country.sold_amount),
                 "" if percent is None else f"{percent:.2f}%".replace(".", ","),
                 display_total(country.ending_quantity, trim_zeros=True), display_total(country.ending_amount),
                 display_total(country.sold_volume, trim_zeros=True), display_total(country.ending_volume, trim_zeros=True),
-            ))
+            )
+
+        for item, group_label, country in rows:
+            tree.insert("", "end", iid=item, values=values(group_label, country))
+        for item, country in zip(("total-all", "total-belarus", "total-other"), totals, strict=True):
+            tree.insert("", "end", iid=item, values=values("Итого", country), tags=("total",))
 
     def edit_catalog(self) -> None:
         self.dismiss_cell_controls()
@@ -1032,7 +1045,16 @@ def _check_price_and_country(app: MainWindow, base: Path) -> Path:
     assert countries["columns"][4:6] == ("sold_amount", "sales_share")
     assert countries.heading("sales_share", "text") == "Удельный вес, %"
     assert app.country_group_selector.get() == "Все группы"
-    assert all(countries.set(item, "group") == "Все группы" for item in countries.get_children())
+    assert all(countries.set(item, "group") == "Все группы" for item in countries.get_children()[:-3])
+    total_items = countries.get_children()[-3:]
+    assert total_items == ("total-all", "total-belarus", "total-other")
+    assert tuple(countries.set(item, "country") for item in total_items) == (
+        "Итого по всем странам", "Итого Беларусь",
+        "Итого по всем остальным странам, кроме Беларуси",
+    )
+    assert tuple(countries.set(item, "lines") for item in total_items) == ("7", "3", "4")
+    assert tuple(countries.set(item, "sales_share") for item in total_items) == ("100,00%", "31,58%", "68,42%")
+    assert all("total" in countries.item(item, "tags") for item in total_items)
 
     def select_country_group(value: str) -> None:
         app.country_group_selector.current(app.country_group_keys.index(value))
@@ -1040,10 +1062,11 @@ def _check_price_and_country(app: MainWindow, base: Path) -> Path:
         root.update()
 
     select_country_group("40")
-    assert all(countries.set(item, "group") == app.catalog.short_label(40) for item in countries.get_children())
+    assert all(countries.set(item, "group") == app.catalog.short_label(40) for item in countries.get_children()[:-3])
+    assert countries.get_children()[-3:] == ("total-all", "total-belarus", "total-other")
     select_country_group("53")
     assert countries.get_children() and all(countries.set(item, "group") == app.catalog.short_label(53)
-                                            for item in countries.get_children())
+                                            for item in countries.get_children()[:-3])
     select_country_group(_ALL_ROWS)
     assert country_value("Не указана", "lines") == "1" and country_value("Беларусь", "sold_amount") == "12,00*"
     assert country_value("Беларусь", "sales_share") == "31,58%" and country_value("Не указана", "sales_share") == "26,32%"

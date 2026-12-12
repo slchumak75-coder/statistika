@@ -197,6 +197,32 @@ def summarize_countries(rows: Iterable[ReportRow]) -> tuple[CountrySummary, ...]
     )
 
 
+def summarize_country_totals(rows: Iterable[ReportRow]) -> tuple[CountrySummary, ...]:
+    """Итог по всем странам, Беларуси и всем странам, кроме Беларуси."""
+    rows = list(rows)
+    belarus = [row for row in rows if row.product.origin_country.strip().casefold() == "беларусь"]
+    other = [row for row in rows if row.product.origin_country.strip().casefold() != "беларусь"]
+    subsets = (
+        ("Итого по всем странам", rows),
+        ("Итого Беларусь", belarus),
+        ("Итого по всем остальным странам, кроме Беларуси", other),
+    )
+    total_amount = _summary_values(rows)[2].value
+    result: list[CountrySummary] = []
+    for label, subset in subsets:
+        values = _summary_values(subset)
+        if not subset:
+            zero = Total(Decimal(0), 0, 0)
+            values = (0, zero, zero, zero, zero, zero, zero)
+        sold_amount = values[2].value
+        share = (
+            sold_amount * 100 / total_amount
+            if sold_amount is not None and total_amount not in (None, Decimal(0)) else None
+        )
+        result.append(CountrySummary(*values, country=label, sales_share_percent=share))
+    return tuple(result)
+
+
 def display_number(value: Decimal | None, *, trim_zeros: bool = False) -> str:
     if value is None:
         return ""

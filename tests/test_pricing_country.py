@@ -6,7 +6,8 @@ from openpyxl import Workbook, load_workbook
 from statistika.catalog import builtin_catalog
 from statistika.pricing import parse_markup_percent, read_markup_percent
 from statistika.report import (
-    ReportRow, export_xlsx, fill_markups, in_warehouse, markup_groups, summarize_countries, summarize_groups,
+    ReportRow, export_xlsx, fill_markups, in_warehouse, markup_groups,
+    summarize_countries, summarize_country_totals, summarize_groups,
 )
 from statistika.statement import Product, Sheet, guess_plan, import_products, read_sheet
 from statistika.warehouse import SalesQuantity, detect_warehouse_layout, import_warehouse_products
@@ -173,6 +174,30 @@ def test_country_summary_respects_scope_and_counts_only_applicable_lines_for_dal
     assert belarus.ending_volume.value == 1 and not belarus.ending_volume.partial
     assert china.sold_amount.value is None and china.sold_volume.value is None
     assert unknown.sold_amount.value == 0 and unknown.ending_amount.value is None
+
+
+def test_country_summary_footer_splits_belarus_and_remaining_countries_including_blank():
+    rows = [
+        ReportRow(Product("Беларусь 1", Decimal(2), Decimal(20), Decimal(3), Decimal(30), origin_country="Беларусь")),
+        ReportRow(Product("Беларусь 2", None, None, Decimal(1), None, origin_country="БЕЛАРУСЬ")),
+        ReportRow(Product("Китай", Decimal(5), Decimal(50), Decimal(7), Decimal(70), origin_country="Китай")),
+        ReportRow(Product("Без страны", Decimal(1), Decimal(10), Decimal(2), Decimal(20), origin_country="")),
+    ]
+
+    all_countries, belarus, others = summarize_country_totals(rows)
+    assert [summary.country for summary in (all_countries, belarus, others)] == [
+        "Итого по всем странам", "Итого Беларусь",
+        "Итого по всем остальным странам, кроме Беларуси",
+    ]
+    assert [summary.lines for summary in (all_countries, belarus, others)] == [4, 2, 2]
+    assert all_countries.sold_amount.value == Decimal(80) and all_countries.sold_amount.partial
+    assert belarus.sold_amount.value == Decimal(20) and belarus.sold_amount.partial
+    assert others.sold_amount.value == Decimal(60) and not others.sold_amount.partial
+    assert belarus.sold_quantity.value == Decimal(2) and belarus.sold_quantity.partial
+    assert all_countries.ending_amount.value == Decimal(120)
+    assert belarus.sales_share_percent == Decimal(25)
+    assert others.sales_share_percent == Decimal(75)
+    assert all_countries.sales_share_percent == Decimal(100)
 
 
 def test_country_sales_share_uses_known_rub_amounts_including_rows_without_country():
