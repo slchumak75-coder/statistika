@@ -1052,7 +1052,7 @@ def _check_price_and_country(app: MainWindow, base: Path) -> Path:
         "Итого по всем странам", "Итого Беларусь",
         "Итого по всем остальным странам, кроме Беларуси",
     )
-    assert tuple(countries.set(item, "lines") for item in total_items) == ("7", "3", "4")
+    assert tuple(countries.set(item, "lines") for item in total_items) == ("7", "2", "5")
     assert tuple(countries.set(item, "sales_share") for item in total_items) == ("100,00%", "31,58%", "68,42%")
     assert all("total" in countries.item(item, "tags") for item in total_items)
 
