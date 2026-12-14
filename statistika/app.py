@@ -104,7 +104,7 @@ class MainWindow:
         self.stats_text = tk.StringVar(value="Строк: 0")
         self.source_name = ""
 
-        root.title(f"{_APP_TITLE} · {VERSION}")
+        root.title(f"{_APP_TITLE} · v{VERSION}")
         root.geometry(f"{min(1280, root.winfo_screenwidth() - 45)}x{min(800, root.winfo_screenheight() - 90)}")
         root.minsize(850, 420)
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -144,6 +144,12 @@ class MainWindow:
         self.export_button = ttk.Button(actions, text="Сохранить Excel…", style="Toolbar.TButton", command=self.save_report)
         self.export_button.pack(side="left", padx=4)
         ttk.Button(actions, text="Справочник групп…", style="Toolbar.TButton", command=self.edit_catalog).pack(side="left")
+        self.update_button = ttk.Button(
+            actions, text="Обновить программу", style="Toolbar.TButton", command=self.open_updates,
+        )
+        self.update_button.pack(side="left", padx=(4, 0))
+        self.version_label = ttk.Label(actions, text=f"Версия {VERSION}", style="Muted.TLabel")
+        self.version_label.pack(side="left", padx=(8, 0))
         stats = ttk.Label(toolbar, textvariable=self.stats_text, style="Muted.TLabel")
         stats.grid(row=0, column=2, sticky="e", padx=(8, 0))
 
@@ -548,7 +554,7 @@ class MainWindow:
         if self.warehouse_source is not None and self.applied_source != SalesQuantity.MONTHS:
             source = " · Продажи не заполняются" if self.applied_source == SalesQuantity.UNKNOWN else " · Расход за весь период"
         stock = f" · Остатки: {self.period.stock_label}" if self.period.stock_label else ""
-        self.root.title(f"{_APP_TITLE} · {VERSION} — {self.source_name}{source}{stock}")
+        self.root.title(f"{_APP_TITLE} · v{VERSION} — {self.source_name}{source}{stock}")
 
     def open_updates(self) -> None:
         self.dismiss_cell_controls()
@@ -1250,6 +1256,11 @@ def _self_test(marker: Path) -> int:
             root.withdraw()
             try:
                 app = MainWindow(root, catalog_path)
+                assert app.version_label.cget("text") == f"Версия {VERSION}"
+                assert f"v{VERSION}" in root.title()
+                with patch.object(webbrowser, "open") as open_release_page:
+                    app.update_button.invoke()
+                    open_release_page.assert_called_once_with(UPDATES_URL)
                 errors: list[str] = []
                 root.report_callback_exception = lambda *exc: errors.append("".join(traceback.format_exception(*exc)))
                 root.deiconify()
