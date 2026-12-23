@@ -1,28 +1,24 @@
-import os
 from pathlib import Path
 
-from statistika.updates import find_update_installer
+from statistika.updates import is_update_installer
 
 
-def test_update_uses_newest_setup_from_downloads(tmp_path: Path):
-    old = tmp_path / "Statistika-Setup-x64.exe"
-    new = tmp_path / "Statistika-Setup-x64 (1).exe"
+def test_update_accepts_browser_download_duplicate_suffix(tmp_path: Path):
+    installer = tmp_path / "Statistika-Setup-x64 (7).exe"
+    installer.write_bytes(b"installer")
+
+    assert is_update_installer(installer)
+
+
+def test_update_rejects_unrelated_executable_or_missing_file(tmp_path: Path):
     unrelated = tmp_path / "Statistika.exe"
-    for path in (old, new, unrelated):
-        path.write_bytes(b"installer")
-    old.touch()
-    new.touch()
-    unrelated.touch()
-    old_time = 1_700_000_000
-    new_time = old_time + 10
-    old.touch()
-    new.touch()
-    os.utime(old, (old_time, old_time))
-    os.utime(new, (new_time, new_time))
-
-    assert find_update_installer(tmp_path) == new
+    unrelated.write_bytes(b"application")
+    assert not is_update_installer(unrelated)
+    assert not is_update_installer(tmp_path / "Statistika-Setup-x64.exe")
 
 
-def test_update_reports_missing_setup(tmp_path: Path):
-    (tmp_path / "Statistika.exe").write_bytes(b"application")
-    assert find_update_installer(tmp_path) is None
+def test_update_rejects_wrong_file_type(tmp_path: Path):
+    installer = tmp_path / "Statistika-Setup-x64.txt"
+    installer.write_text("not an executable")
+
+    assert not is_update_installer(installer)

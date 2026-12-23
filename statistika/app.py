@@ -27,7 +27,7 @@ from statistika.report import (
 )
 from statistika.report_state import ReportState, load_report_state, save_report_state
 from statistika.statement import ImportedProducts, ReportPeriod, Sheet, StatementError, guess_plan, import_products, list_sheets, read_sheet
-from statistika.updates import find_update_installer
+from statistika.updates import is_update_installer
 from statistika.version import VERSION
 from statistika.volume import parse_container_liters
 from statistika.warehouse import SalesQuantity, WarehouseLayout, detect_warehouse_layout, import_warehouse_products
@@ -559,18 +559,27 @@ class MainWindow:
 
     def open_updates(self) -> None:
         self.dismiss_cell_controls()
-        installer = find_update_installer()
-        if installer is None:
-            messagebox.showinfo(
-                "Файл обновления не найден",
-                "Сначала скачайте файл Statistika-Setup-x64.exe в папку «Загрузки», "
-                "затем нажмите «Обновить программу» ещё раз.",
+        downloads = Path.home() / "Downloads"
+        initial_dir = downloads if downloads.is_dir() else Path.home()
+        selected = filedialog.askopenfilename(
+            parent=self.root,
+            title="Выберите файл обновления Statistika",
+            initialdir=str(initial_dir),
+            filetypes=(("Установщик Statistika", "Statistika-Setup-x64*.exe"), ("Все файлы", "*.*")),
+        )
+        if not selected:
+            return
+        installer = Path(selected)
+        if not is_update_installer(installer):
+            messagebox.showerror(
+                "Неверный файл обновления",
+                "Выберите установщик Statistika-Setup-x64.exe из папки «Загрузки».",
                 parent=self.root,
             )
             return
         if not messagebox.askyesno(
             "Установить обновление",
-            f"Запустить установщик из папки «Загрузки»?\n\n{installer.name}",
+            f"Запустить выбранный установщик?\n\n{installer}",
             parent=self.root,
         ):
             return
@@ -1283,17 +1292,18 @@ def _self_test(marker: Path) -> int:
                 assert f"v{VERSION}" in root.title()
                 downloads = base / "Downloads"
                 downloads.mkdir()
-                setup = downloads / "Statistika-Setup-x64.exe"
+                setup = downloads / "Statistika-Setup-x64 (7).exe"
                 setup.write_bytes(b"test")
-                assert find_update_installer(downloads) == setup
+                assert is_update_installer(setup)
                 with (
-                    patch("statistika.app.find_update_installer", return_value=setup),
+                    patch("statistika.app.filedialog.askopenfilename", return_value=str(setup)) as choose_setup,
                     patch.object(messagebox, "askyesno", return_value=True),
                     patch.object(app, "can_discard", return_value=True),
                     patch("statistika.app.subprocess.Popen") as launch_setup,
                     patch.object(root, "destroy") as close_window,
                 ):
                     app.update_button.invoke()
+                    assert choose_setup.call_args.kwargs["initialdir"] == str(Path.home() / "Downloads")
                     launch_setup.assert_called_once_with([str(setup)], cwd=str(downloads))
                     close_window.assert_called_once_with()
                 errors: list[str] = []
