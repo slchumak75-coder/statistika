@@ -1311,6 +1311,7 @@ def _self_test(marker: Path) -> int:
                 assert is_valid_update_archive(update_archive)
                 with (
                     patch.object(sys, "frozen", True, create=True),
+                    patch("statistika.app.Path.home", return_value=base),
                     patch("statistika.app.filedialog.askopenfilename", return_value=str(update_archive)) as choose_archive,
                     patch.object(messagebox, "askyesno", return_value=True),
                     patch.object(app, "can_discard", return_value=True),
