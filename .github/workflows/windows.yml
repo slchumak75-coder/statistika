@@ -98,6 +98,8 @@ jobs:
         with:
           name: Statistika-Windows-x64
           path: dist
+      - name: Собрать архив обновления без переустановки
+        run: python3 installer/update_package.py dist/Statistika.exe installer/UPDATE-INSTRUCTIONS.txt dist/Statistika-Update-Windows-x64.zip
       - name: Опубликовать проверенную сборку
         shell: bash
         env:
@@ -115,7 +117,8 @@ jobs:
             echo 'Тег не совпадает с версией приложения' >&2
             exit 1
           fi
-          gh release create "$tag" 'dist/Statistika-Setup-x64.exe#Установка или обновление · Windows x64' \
-            'dist/Statistika.exe#Переносная версия · Windows x64' \
+          gh release create "$tag" 'dist/Statistika-Setup-x64.exe#Новая установка · Windows x64' \
+            'dist/Statistika-Update-Windows-x64.zip#Обновление без переустановки · Windows x64' \
+            'dist/Statistika.exe#Портативная версия · Windows x64' \
             --target "$GITHUB_SHA" --title "Statistika $tag — Windows x64" \
             --notes-file "docs/releases/$tag.md"
