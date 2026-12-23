@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import subprocess
 import tempfile
 import tkinter as tk
 import traceback
@@ -27,7 +26,6 @@ from statistika.report import (
 )
 from statistika.report_state import ReportState, load_report_state, save_report_state
 from statistika.statement import ImportedProducts, ReportPeriod, Sheet, StatementError, guess_plan, import_products, list_sheets, read_sheet
-from statistika.updates import is_update_installer, update_launcher_command
 from statistika.version import VERSION
 from statistika.volume import parse_container_liters
 from statistika.warehouse import SalesQuantity, WarehouseLayout, detect_warehouse_layout, import_warehouse_products
@@ -110,11 +108,6 @@ class MainWindow:
         root.minsize(850, 420)
         root.protocol("WM_DELETE_WINDOW", self.close)
         setup_theme(root)
-        menu = tk.Menu(root)
-        help_menu = tk.Menu(menu, tearoff=False)
-        help_menu.add_command(label="Обновления…", command=self.open_updates)
-        menu.add_cascade(label="Справка", menu=help_menu)
-        root.configure(menu=menu)
         self._draw()
         try:
             self.catalog = load_catalog(catalog_path)
@@ -145,10 +138,6 @@ class MainWindow:
         self.export_button = ttk.Button(actions, text="Сохранить Excel…", style="Toolbar.TButton", command=self.save_report)
         self.export_button.pack(side="left", padx=4)
         ttk.Button(actions, text="Справочник групп…", style="Toolbar.TButton", command=self.edit_catalog).pack(side="left")
-        self.update_button = ttk.Button(
-            actions, text="Обновить программу", style="Toolbar.TButton", command=self.open_updates,
-        )
-        self.update_button.pack(side="left", padx=(4, 0))
         self.version_label = ttk.Label(actions, text=f"Версия {VERSION}", style="Muted.TLabel")
         self.version_label.pack(side="left", padx=(8, 0))
         stats = ttk.Label(toolbar, textvariable=self.stats_text, style="Muted.TLabel")
@@ -556,45 +545,6 @@ class MainWindow:
             source = " · Продажи не заполняются" if self.applied_source == SalesQuantity.UNKNOWN else " · Расход за весь период"
         stock = f" · Остатки: {self.period.stock_label}" if self.period.stock_label else ""
         self.root.title(f"{_APP_TITLE} · v{VERSION} — {self.source_name}{source}{stock}")
-
-    def open_updates(self) -> None:
-        self.dismiss_cell_controls()
-        downloads = Path.home() / "Downloads"
-        initial_dir = downloads if downloads.is_dir() else Path.home()
-        selected = filedialog.askopenfilename(
-            parent=self.root,
-            title="Выберите файл обновления Statistika",
-            initialdir=str(initial_dir),
-            filetypes=(("Установщик Statistika", "Statistika-Setup-x64*.exe"), ("Все файлы", "*.*")),
-        )
-        if not selected:
-            return
-        installer = Path(selected)
-        if not is_update_installer(installer):
-            messagebox.showerror(
-                "Неверный файл обновления",
-                "Выберите установщик Statistika-Setup-x64.exe из папки «Загрузки».",
-                parent=self.root,
-            )
-            return
-        if not messagebox.askyesno(
-            "Установить обновление",
-            f"Запустить выбранный установщик?\n\n{installer}",
-            parent=self.root,
-        ):
-            return
-        if not self.can_discard():
-            return
-        try:
-            subprocess.Popen(
-                update_launcher_command(installer, os.getpid()),
-                cwd=str(installer.parent),
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
-        except OSError as error:
-            messagebox.showerror("Не удалось запустить установщик", str(error), parent=self.root)
-            return
-        self.root.destroy()
 
     def dismiss_cell_controls(self) -> None:
         self.picker.dismiss()
@@ -1294,25 +1244,6 @@ def _self_test(marker: Path) -> int:
                 app = MainWindow(root, catalog_path)
                 assert app.version_label.cget("text") == f"Версия {VERSION}"
                 assert f"v{VERSION}" in root.title()
-                downloads = base / "Downloads"
-                downloads.mkdir()
-                setup = downloads / "Statistika-Setup-x64 (7).exe"
-                setup.write_bytes(b"test")
-                assert is_update_installer(setup)
-                with (
-                    patch("statistika.app.filedialog.askopenfilename", return_value=str(setup)) as choose_setup,
-                    patch.object(messagebox, "askyesno", return_value=True),
-                    patch.object(app, "can_discard", return_value=True),
-                    patch("statistika.app.subprocess.Popen") as launch_setup,
-                    patch.object(root, "destroy") as close_window,
-                ):
-                    app.update_button.invoke()
-                    assert choose_setup.call_args.kwargs["initialdir"] == str(Path.home() / "Downloads")
-                    launch_setup.assert_called_once_with(
-                        update_launcher_command(setup, os.getpid()), cwd=str(downloads),
-                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                    )
-                    close_window.assert_called_once_with()
                 errors: list[str] = []
                 root.report_callback_exception = lambda *exc: errors.append("".join(traceback.format_exception(*exc)))
                 root.deiconify()
