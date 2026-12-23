@@ -27,7 +27,7 @@ from statistika.report import (
 )
 from statistika.report_state import ReportState, load_report_state, save_report_state
 from statistika.statement import ImportedProducts, ReportPeriod, Sheet, StatementError, guess_plan, import_products, list_sheets, read_sheet
-from statistika.updates import is_update_installer
+from statistika.updates import is_update_installer, update_launcher_command
 from statistika.version import VERSION
 from statistika.volume import parse_container_liters
 from statistika.warehouse import SalesQuantity, WarehouseLayout, detect_warehouse_layout, import_warehouse_products
@@ -586,7 +586,11 @@ class MainWindow:
         if not self.can_discard():
             return
         try:
-            subprocess.Popen([str(installer)], cwd=str(installer.parent))
+            subprocess.Popen(
+                update_launcher_command(installer, os.getpid()),
+                cwd=str(installer.parent),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
         except OSError as error:
             messagebox.showerror("Не удалось запустить установщик", str(error), parent=self.root)
             return
@@ -1304,7 +1308,10 @@ def _self_test(marker: Path) -> int:
                 ):
                     app.update_button.invoke()
                     assert choose_setup.call_args.kwargs["initialdir"] == str(Path.home() / "Downloads")
-                    launch_setup.assert_called_once_with([str(setup)], cwd=str(downloads))
+                    launch_setup.assert_called_once_with(
+                        update_launcher_command(setup, os.getpid()), cwd=str(downloads),
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    )
                     close_window.assert_called_once_with()
                 errors: list[str] = []
                 root.report_callback_exception = lambda *exc: errors.append("".join(traceback.format_exception(*exc)))
