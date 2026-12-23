@@ -1648,10 +1648,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Статистика — продажи и остатки")
     parser.add_argument("--version", action="version", version=f"Statistika {VERSION}")
     parser.add_argument("--self-test", type=Path, metavar="RESULT_FILE", help="проверить запуск и сохранить результат")
+    parser.add_argument("--update-startup-ready", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.self_test is not None:
         return _self_test(args.self_test)
     root = tk.Tk()
     MainWindow(root, local_catalog_path())
+    if args.update_startup_ready is not None:
+        args.update_startup_ready.write_text("OK\n", encoding="utf-8")
     root.mainloop()
     return 0

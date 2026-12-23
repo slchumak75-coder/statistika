@@ -43,6 +43,9 @@ def test_patch_launcher_waits_then_extracts_and_replaces_only_exe(tmp_path: Path
     assert "while (Get-Process -Id $targetPid" in script
     assert "Expand-Archive -LiteralPath" in script
     assert "DestinationPath $temp -Force" in script
-    assert "-Destination '" in script
-    assert "Start-Process -FilePath '" in script
+    assert "-Destination $target -Force" in script
+    assert "-ArgumentList ('--update-startup-ready ' + [char]34 + $ready + [char]34) -PassThru" in script
+    assert "Get-FileHash -LiteralPath $target" in script
+    assert "Copy-Item -LiteralPath $backup -Destination $target -Force" in script
+    assert "Восстановлена предыдущая версия" in script
     assert "Statistika-Setup" not in script
