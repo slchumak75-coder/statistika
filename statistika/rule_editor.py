@@ -83,6 +83,12 @@ class RuleEditor(ttk.Frame):
         self.catalog = catalog
         self._refresh(keep_position=True)
 
+    def replace_catalog(self, catalog: Catalog) -> None:
+        """Заменить загруженный справочник вместе со всеми его правилами."""
+        self.catalog = catalog
+        self.rules = dict(catalog.rules)
+        self._refresh()
+
     def show_group(self, group: int | None) -> None:
         self.visible_group = group
         self._refresh()

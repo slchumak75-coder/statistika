@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import tkinter as tk
 from dataclasses import replace
 from decimal import Decimal
@@ -14,6 +15,7 @@ from openpyxl.utils.cell import get_column_letter
 from statistika.catalog import (
     GROUPS, PDF_GROUPS, Catalog, CatalogError, builtin_catalog, extract_pdf_text, format_points, parse_points, save_catalog,
 )
+from statistika.catalog_excel import export_catalog_excel, import_catalog_excel
 from statistika.pricing import parse_markup_percent
 from statistika.rule_editor import RuleEditor
 from statistika.statement import SOURCE_COLUMNS, ImportedProducts, ImportPlan, Sheet, StatementError, column_headers, import_products
@@ -230,6 +232,9 @@ class CatalogDialog(Modal):
         self.tabs.select(self.rules_tab)
         self.tabs.bind("<<NotebookTabChanged>>", self._tab_changed)
         self.save_button = self.footer(body, 2, "Сохранить справочник", self.save)
+        buttons = self.save_button.master
+        ttk.Button(buttons, text="Выгрузить справочник", command=self.export_excel).pack(side="left")
+        ttk.Button(buttons, text="Загрузить справочник", command=self.import_excel).pack(side="left", padx=(7, 0))
 
     def _draw_points(self, parent: ttk.Frame, catalog: Catalog) -> None:
         toolbar = ttk.Frame(parent)
@@ -349,6 +354,54 @@ class CatalogDialog(Modal):
         if blank_pages:
             note += f" Страниц без текста: {blank_pages}."
         self.note.set(note)
+
+    def _current_catalog(self) -> Catalog:
+        points = self._read_points()
+        catalog = Catalog(points, source=self.source if points else "")
+        return replace(catalog, rules=dict(self.rule_editor.rules))
+
+    def export_excel(self) -> None:
+        try:
+            catalog = self._current_catalog()
+            install_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
+            destination = install_dir / "Справочник.xlsx"
+            if destination.exists() and not messagebox.askyesno(
+                "Заменить Excel-файл?", f"Файл уже существует:\n{destination}\n\nЗаменить его?", parent=self,
+            ):
+                return
+            export_catalog_excel(catalog, destination)
+        except (CatalogError, OSError, ValueError) as error:
+            messagebox.showerror("Не удалось выгрузить справочник", str(error), parent=self)
+            return
+        messagebox.showinfo("Справочник выгружен", f"Excel-файл сохранён в папке установки:\n{destination}", parent=self)
+
+    def import_excel(self) -> None:
+        filename = filedialog.askopenfilename(
+            parent=self, title="Выберите Excel-справочник",
+            filetypes=[("Excel-справочник", "*.xlsx"), ("Все файлы", "*.*")],
+        )
+        if not filename:
+            return
+        try:
+            catalog = import_catalog_excel(Path(filename))
+        except (CatalogError, OSError, ValueError) as error:
+            messagebox.showerror("Не удалось загрузить справочник", str(error), parent=self)
+            return
+        if not messagebox.askyesno(
+            "Заменить справочник в редакторе?",
+            "Пункты и правила в редакторе будут заменены данными из Excel. Чтобы записать их в приложение, после загрузки нажмите «Сохранить справочник». Продолжить?",
+            parent=self,
+        ):
+            return
+        self.source = catalog.source
+        self.source_text.set(self.source or "PDF не загружен")
+        _set_text(self.points_text, format_points(catalog.points))
+        self.note.set(f"Загружено из Excel: {len(catalog.points)} пунктов. Нажмите «Сохранить справочник».")
+        self.rule_editor.replace_catalog(catalog)
+        self.rule_group.configure(values=self._group_values(catalog))
+        self.rule_group.current(0)
+        self._describe_group()
+        self.tabs.select(self.rules_tab)
 
     def save(self) -> None:
         try:
